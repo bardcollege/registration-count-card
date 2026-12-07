@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { spacing40 } from '@ellucian/react-design-system/core/styles/tokens';
 import {
     Button,
+    CircularProgress,
     makeStyles,
     Typography
 } from '@ellucian/react-design-system/core';
@@ -109,7 +110,12 @@ const RegistrationCountCardCard = () => {
         <div className={classes.card}>
             <Typography variant="h3">Registrations — {displayTerm}</Typography>
 
-            {loading && <Typography>Loading…</Typography>}
+            {loading && (
+                <div role="status" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', margin: '1rem 0' }}>
+                    <CircularProgress aria-label="Loading registration count" size={24} />
+                    <Typography>Loading…</Typography>
+                </div>
+            )}
 
             {error && (
                 <Typography color="error">
