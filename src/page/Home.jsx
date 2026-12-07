@@ -37,6 +37,25 @@ const findIdsMissingFromGql = (coreData, gqlData) => {
     });
 };
 
+const normalizeStatus = (status) => String(status ?? '').trim().toUpperCase();
+
+// Returns { id, coreStatus, gqlStatus } for registrations present in both datasets whose statuses differ
+const findStatusMismatches = (coreData, gqlData) => {
+    const gqlStatusById = new Map((gqlData || []).map((record) => [getId(record), record.status]));
+    const seenIds = new Set();
+    const mismatches = [];
+    (coreData || []).forEach((record) => {
+        const id = getId(record);
+        if (seenIds.has(id) || !gqlStatusById.has(id)) return;
+        seenIds.add(id);
+        const gqlStatus = gqlStatusById.get(id);
+        if (normalizeStatus(record.status) !== normalizeStatus(gqlStatus)) {
+            mismatches.push({ ...record, id, coreStatus: record.status, gqlStatus });
+        }
+    });
+    return mismatches;
+};
+
 const HomePage = () => {
     const { classes } = useStyles();
     const { setPageTitle } = usePageControl();
@@ -48,6 +67,9 @@ const HomePage = () => {
     const { authenticatedEthosFetch } = useData();
 
     const [missing, setMissing] = useState(null);
+    const [incorrectStatus, setIncorrectStatus] = useState(null);
+    const [statusPage, setStatusPage] = useState(0);
+    const [statusRowsPerPage, setStatusRowsPerPage] = useState(10);
     const [error, setError] = useState('');
     const [loading, setLoading] = useState(false);
     const [coreData, setCoreData] = useState(null);
@@ -189,6 +211,7 @@ const HomePage = () => {
         setMissing(
             findIdsMissingFromGql(coreData, gqlData)/*.map((record) => ({ id: getId(record), missingFrom: 'GraphQL' }))*/
         );
+        setIncorrectStatus(findStatusMismatches(coreData, gqlData));
     }, [coreData, gqlData]);
 
     console.log('Loading state:', loading);
@@ -232,6 +255,48 @@ const HomePage = () => {
                         onPageChange={handleChangePage}
                         rowsPerPage={rowsPerPage}
                         onRowsPerPageChange={handleChangeRowsPerPage}
+                    />
+                </>
+            )}
+            {incorrectStatus && (
+                <>
+                    <Typography variant="h4">Incorrect Status</Typography>
+                    <Table>
+                        <TableHead>
+                            <TableRow>
+                                <TableCell>ID</TableCell>
+                                <TableCell>CRN</TableCell>
+                                <TableCell>PIDM</TableCell>
+                                <TableCell>Term Code</TableCell>
+                                <TableCell>Core Status</TableCell>
+                                <TableCell>GraphQL Status</TableCell>
+                            </TableRow>
+                        </TableHead>
+                        <TableBody>
+                            {incorrectStatus.length === 0 ? (
+                                <TableRow><TableCell colSpan="6">All statuses match.</TableCell></TableRow>
+                            ) : incorrectStatus.slice(statusPage * statusRowsPerPage, statusPage * statusRowsPerPage + statusRowsPerPage).map((record) => (
+                                <TableRow key={record.id}>
+                                    <TableCell>{record.id}</TableCell>
+                                    <TableCell>{record.crn}</TableCell>
+                                    <TableCell>{record.pidm}</TableCell>
+                                    <TableCell>{record.termCode}</TableCell>
+                                    <TableCell>{record.coreStatus}</TableCell>
+                                    <TableCell>{record.gqlStatus}</TableCell>
+                                </TableRow>
+                            ))}
+                        </TableBody>
+                    </Table>
+                    <Pagination
+                        component="div"
+                        count={incorrectStatus.length}
+                        page={statusPage}
+                        onPageChange={(event, nextPage) => setStatusPage(nextPage)}
+                        rowsPerPage={statusRowsPerPage}
+                        onRowsPerPageChange={(event) => {
+                            setStatusRowsPerPage(event.target.value);
+                            setStatusPage(0);
+                        }}
                     />
                 </>
             )}
