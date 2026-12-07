@@ -1,19 +1,21 @@
 import { spacing20 } from '@ellucian/react-design-system/core/styles/tokens';
-import { makeStyles, Typography, TextLink } from '@ellucian/react-design-system/core';
 import {
-    useCache,
-    useCardInfo,
-    useData,
-    useExperienceInfo,
-    useExtensionControl,
-    useExtensionInfo,
-    useThemeInfo,
-    useUserInfo,
-    useDashboardInfo,
-    useCardControl,
+    makeStyles,
+    Pagination,
+    Table,
+    TableHead,
+    TableRow,
+    TableCell,
+    TableBody,
+    Typography
+} from '@ellucian/react-design-system/core';
+import {
     usePageControl,
-    usePageInfo
+    useData,
+    useCardInfo,
+    useExtensionInfo,
 } from '@ellucian/experience-extension-utils';
+import { useCallback, useEffect, useState } from 'react';
 
 const useStyles = makeStyles()({
     card: {
@@ -21,40 +23,218 @@ const useStyles = makeStyles()({
     }
 });
 
-const HomePage = (props) => {
+const getId = (item) => String(item !== null && typeof item === 'object' ? item.id : item);
+
+// Returns coreData records whose IDs are missing from gqlData
+const findIdsMissingFromGql = (coreData, gqlData) => {
+    const gqlIds = new Set((gqlData || []).map(getId));
+    const seenIds = new Set();
+    return (coreData || []).filter((record) => {
+        const id = getId(record);
+        if (gqlIds.has(id) || seenIds.has(id)) return false;
+        seenIds.add(id);
+        return true;
+    });
+};
+
+const HomePage = () => {
     const { classes } = useStyles();
     const { setPageTitle } = usePageControl();
+    const { /*configuration = {},*/ serverConfigContext: { cardPrefix }, cardId } = useCardInfo();
+    const { configuration } = useExtensionInfo()
 
-    setPageTitle('Props and Hooks');
+    console.log('Card info:', { configuration, cardPrefix, cardId });
+    const termCode = configuration.termCode;
+    const { authenticatedEthosFetch } = useData();
+
+    const [missing, setMissing] = useState(null);
+    const [error, setError] = useState('');
+    const [loading, setLoading] = useState(false);
+    const [coreData, setCoreData] = useState(null);
+    const [gqlData, setGqlData] = useState(null);
+
+    const [page, setPage] = useState(0);
+    const [rowsPerPage, setRowsPerPage] = useState(10);
+
+    const handleChangePage = (event, nextPage) => {
+        setPage(nextPage);
+    };
+
+    const handleChangeRowsPerPage = event => {
+        setRowsPerPage(event.target.value);
+    };
+
+    const coreDataBaseEndpoint = 'x-missing-registration-ids';
+
+    const fetchCoreData = useCallback(async () => {
+        console.log('Fetching core data with termCode:', termCode);
+        if (!termCode) return;
+
+        try {
+            setError(null);
+
+            const limit = 1000;
+            const data = [];
+            let offset = 0;
+            let count;
+
+            do {
+                const params = new URLSearchParams({
+                    criteria: JSON.stringify({ term: termCode }),
+                    limit: String(limit),
+                    offset: String(offset),
+                });
+                const response = await authenticatedEthosFetch(`${coreDataBaseEndpoint}?${params}`, { method: 'GET' });
+                if (response.ok === false) {
+                    throw new Error(`Unable to fetch core data (${response.status}).`);
+                }
+
+                const totalCountHeader = response.headers?.get('x-total-count');
+                count = totalCountHeader === null || totalCountHeader === undefined || totalCountHeader.trim() === ''
+                    ? NaN
+                    : Number(totalCountHeader);
+                if (!Number.isSafeInteger(count) || count < 0) {
+                    throw new Error('Invalid or missing x-total-count header.');
+                }
+
+                const page = await response.json();
+                if (!Array.isArray(page)) {
+                    throw new Error('Core data response must be an array.');
+                }
+                if (page.length === 0 && offset < count) {
+                    throw new Error('Core data returned an empty page before all records were fetched.');
+                }
+                data.push(...page);
+                offset += limit;
+            } while (offset < count);
+
+            console.log('Core data response:', data);
+            setCoreData(data);
+            console.log('We got it', count);
+        } catch (e) {
+            setError(e?.message || String(e));
+        }
+    }, [termCode, authenticatedEthosFetch]);
+
+    const fetchRegistrationData = useCallback(async () => {
+        if (!termCode) return;
+
+        try {
+            const limit = 1000;
+            const data = [];
+            let offset = 0;
+            let count;
+
+            do {
+                const params = new URLSearchParams({
+                    cardId,
+                    termCode,
+                    offset: String(offset),
+                    limit: String(limit),
+                }).toString();
+                const response = await authenticatedEthosFetch(`get-registration-ids-data-access?${params}`, { 
+                    method: 'GET',
+                    headers: {
+                        'Content-Type': 'application/vnd.hedtech.integration.v1+json',
+                        'Accept': 'application/vnd.hedtech.integration.v1+json'
+                    }
+                });
+                if (response.ok === false) {
+                    throw new Error(`Unable to fetch registration data (${response.status}).`);
+                }
+                const result = await response.json();
+                if (result.errors?.length) {
+                    throw new Error(result.errors.map((error) => error.message).join(', '));
+                }
+
+                const registrations = result.data?.sectionRegistrations16;
+                count = registrations?.totalCount;
+                if (!Number.isSafeInteger(count) || count < 0) {
+                    throw new Error('Invalid or missing registration total count.');
+                }
+                if (!Array.isArray(registrations.edges)) {
+                    throw new Error('Registration data must contain an edges array.');
+                }
+                if (registrations.edges.length === 0 && offset < count) {
+                    throw new Error('Registration data returned an empty page before all records were fetched.');
+                }
+                data.push(...registrations.edges.map((edge) => edge.node));
+                offset += limit;
+            } while (offset < count);
+
+            console.log('Registration data response:', data);
+            setGqlData(data);
+        } catch (e) {
+            setError(e?.message || String(e));
+        }
+    }, [termCode, cardId, authenticatedEthosFetch]);
+
+    useEffect(() => {
+        setPageTitle('Compare datasets');
+    }, [setPageTitle]);
+
+    useEffect(() => {
+        let cancelled = false;
+        setLoading(true);
+        Promise.all([fetchCoreData(), fetchRegistrationData()]).finally(() => {
+            if (!cancelled) setLoading(false);
+        });
+        return () => {
+            cancelled = true;
+        };
+    }, [fetchCoreData, fetchRegistrationData]);
+
+    useEffect(() => {
+        if (!coreData || !gqlData) return;
+        setMissing(
+            findIdsMissingFromGql(coreData, gqlData)/*.map((record) => ({ id: getId(record), missingFrom: 'GraphQL' }))*/
+        );
+    }, [coreData, gqlData]);
+
+    console.log('Loading state:', loading);
+    console.log('missing:', missing);
 
     return (
         <div className={classes.card}>
-            <Typography variant={'h2'}>
-                Properties
-            </Typography>
-            <pre className={classes.card}>{JSON.stringify(props, undefined, 3)}</pre>
-            <Typography variant={'h2'}>
-                Hooks
-            </Typography>
-            <pre className={classes.card}> useCache {JSON.stringify(useCache(), undefined, 3)}</pre>
-            <pre className={classes.card}> useCardInfo {JSON.stringify(useCardInfo(), undefined, 3)}</pre>
-            <pre className={classes.card}> useData {JSON.stringify(useData(), undefined, 3)}</pre>
-            <pre className={classes.card}> useExperienceInfo {JSON.stringify(useExperienceInfo(), undefined, 3)}</pre>
-            <pre className={classes.card}> useExtensionControl {JSON.stringify(useExtensionControl(), undefined, 3)}</pre>
-            <pre className={classes.card}> useExtensionInfo {JSON.stringify(useExtensionInfo(), undefined, 3)}</pre>
-            <pre className={classes.card}> useThemeInfo {JSON.stringify(useThemeInfo(), undefined, 3)}</pre>
-            <pre className={classes.card}> useUserInfo {JSON.stringify(useUserInfo(), undefined, 3)}</pre>
-            <pre className={classes.card}> useDashboardInfo {JSON.stringify(useDashboardInfo(), undefined, 3)}</pre>
-            <pre className={classes.card}> useCardControl {JSON.stringify(useCardControl(), undefined, 3)}</pre>
-            <pre className={classes.card}> usePageControl {JSON.stringify(usePageControl(), undefined, 3)}</pre>
-            <pre className={classes.card}> usePageInfo {JSON.stringify(usePageInfo(), undefined, 3)}</pre>
-            <Typography>
-                For more information regarding hooks and props, visit the
-                <TextLink href="https://resources.elluciancloud.com/bundle/ellucian_experience_acn_use/page/c_props_hooks_sdk.html" target="_blank">
-                    Props and Hooks
-                </TextLink>
-                section of the Ellucian Experience SDK documentation.
-            </Typography>
+            {loading && <p role="status">Loading...</p>}
+            {error && <p role="alert">{error}</p>}
+            {missing && (
+                <>
+                    <Typography variant="h4">Missing IDs</Typography>
+                    <Table>
+                        <TableHead>
+                            <TableRow>
+                                <TableCell>Activity Date</TableCell>
+                                <TableCell>CRN</TableCell>
+                                <TableCell>ID</TableCell>
+                                <TableCell>PIDM</TableCell>
+                                <TableCell>Term Code</TableCell>
+                            </TableRow>
+                        </TableHead>
+                        <TableBody>
+                            {missing.length === 0 ? (
+                                <TableRow><TableCell colSpan="5">No IDs are missing.</TableCell></TableRow>
+                            ) : missing.slice(page * rowsPerPage, page * rowsPerPage + rowsPerPage).map((record, index) => (
+                                <TableRow key={`${getId(record)}-${index}`}>
+                                    <TableCell>{record.activityDate}</TableCell>
+                                    <TableCell>{record.crn}</TableCell>
+                                    <TableCell>{record.id}</TableCell>
+                                    <TableCell>{record.pidm}</TableCell>
+                                    <TableCell>{record.termCode}</TableCell>
+                                </TableRow>
+                            ))}
+                        </TableBody>
+                    </Table>
+                    <Pagination
+                        component="div"
+                        count={missing.length}
+                        page={page}
+                        onPageChange={handleChangePage}
+                        rowsPerPage={rowsPerPage}
+                        onRowsPerPageChange={handleChangeRowsPerPage}
+                    />
+                </>
+            )}
         </div>
     );
 };

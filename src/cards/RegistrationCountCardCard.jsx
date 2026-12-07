@@ -1,7 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { spacing40 } from '@ellucian/react-design-system/core/styles/tokens';
-import { makeStyles, Typography } from '@ellucian/react-design-system/core';
-import { useCardInfo, useData } from '@ellucian/experience-extension-utils';
+import {
+    Button,
+    makeStyles,
+    Typography
+} from '@ellucian/react-design-system/core';
+import {
+    useCardInfo,
+    useCardControl,
+    useData
+} from '@ellucian/experience-extension-utils';
 import { formatTermCode } from '../utils/formatTermCode';
 
 const useStyles = makeStyles()({
@@ -12,10 +20,14 @@ const useStyles = makeStyles()({
 
 const POLL_MS = 5000;
 
+const resource = 'get-registration-total-by-term'
+
 const RegistrationCountCardCard = () => {
     const { classes } = useStyles();
 
-    const { configuration = {} } = useCardInfo();
+    const { configuration = {}, serverConfigContext: { cardPrefix }, cardId } = useCardInfo();
+    const { navigateToPage } = useCardControl();
+    console.log(configuration)
     const termCode = configuration.termCode;
     const termLabel = configuration.termLabel;
 
@@ -33,6 +45,14 @@ const RegistrationCountCardCard = () => {
 
     const intervalRef = useRef(null);
 
+    const urlSearchParams = new URLSearchParams({
+        cardId,
+        cardPrefix,
+        termCode
+    }).toString();
+
+    const resourcePath = `${resource}?${urlSearchParams}`;
+
     useEffect(() => {
         let cancelled = false;
 
@@ -42,14 +62,17 @@ const RegistrationCountCardCard = () => {
             try {
                 setError(null);
 
-                const endpoint = `get-registration-total-by-term?termCode=${encodeURIComponent(termCode)}`;
+                const endpoint = `${resourcePath}`;
 
-                // authenticatedEthosFetch returns JSON directly
-                const json = await authenticatedEthosFetch(endpoint, { method: 'GET' });
+                const maybeResponse = await authenticatedEthosFetch(endpoint, { method: 'GET' });
+                const json = typeof maybeResponse?.json === 'function'
+                    ? await maybeResponse.json()
+                    : maybeResponse;
 
                 const count = json?.data?.sectionRegistrations16?.totalCount;
 
                 if (!cancelled) {
+                    // console.log('We got it', count)
                     setTotalCount(typeof count === 'number' ? count : null);
                     setLastUpdated(new Date());
                     setLoading(false);
@@ -71,7 +94,7 @@ const RegistrationCountCardCard = () => {
             cancelled = true;
             if (intervalRef.current) clearInterval(intervalRef.current);
         };
-    }, [authenticatedEthosFetch, termCode]);
+    }, [authenticatedEthosFetch, resourcePath, termCode]);
 
     if (!termCode) {
         return (
@@ -95,7 +118,7 @@ const RegistrationCountCardCard = () => {
             )}
 
             {!loading && !error && (
-                <Typography variant="h2">
+                <Typography variant="h2" sx={{ margin: '1rem 0'}}>
                     {totalCount ?? '—'}
                 </Typography>
             )}
@@ -105,6 +128,12 @@ const RegistrationCountCardCard = () => {
                     Term: {termCode} • Updated: {lastUpdated.toLocaleTimeString()}
                 </Typography>
             )}
+            <Button 
+                sx={{ marginTop: '1rem' }}
+                onClick={navigateToPage}
+            >
+                Check for issues
+            </Button>
         </div>
     );
 };
