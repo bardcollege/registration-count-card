@@ -37,7 +37,15 @@ const findIdsMissingFromGql = (coreData, gqlData) => {
     });
 };
 
-const normalizeStatus = (status) => String(status ?? '').trim().toUpperCase();
+// GraphQL returns status as { detail8: { code } }; core returns a plain value
+const getStatusCode = (status) => {
+    if (status !== null && typeof status === 'object') {
+        return status.detail8?.code ?? status.code ?? '';
+    }
+    return status ?? '';
+};
+
+const normalizeStatus = (status) => String(getStatusCode(status)).trim().toUpperCase();
 
 // Returns { id, coreStatus, gqlStatus } for registrations present in both datasets whose statuses differ
 const findStatusMismatches = (coreData, gqlData) => {
@@ -50,7 +58,7 @@ const findStatusMismatches = (coreData, gqlData) => {
         seenIds.add(id);
         const gqlStatus = gqlStatusById.get(id);
         if (normalizeStatus(record.status) !== normalizeStatus(gqlStatus)) {
-            mismatches.push({ ...record, id, coreStatus: record.status, gqlStatus });
+            mismatches.push({ ...record, id, coreStatus: getStatusCode(record.status), gqlStatus: getStatusCode(gqlStatus) });
         }
     });
     return mismatches;
