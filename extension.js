@@ -29,44 +29,5 @@ module.exports = {
     }],
     page: {
         source: './src/page/router.jsx'
-    },
-    queries: {
-        'get-registration-ids': [{
-            resourceVersions: {
-                'sections': { min: 16 },
-                'courses': { min: 16 }
-            },
-            query: `
-                query getRegistrationIds(
-                    $limit: Int!,
-                    $offset: Int!,
-                    $termCode: String!
-                ) {
-                    sectionRegistrations16(
-                            limit: $limit
-                            offset: $offset
-                        filter: {
-                                status: {
-                                    registered: { registrationStatus: { EQ: registered } } },
-                                section16: {
-                                    reportingAcademicPeriod16: {
-                                        code: { EQ: $termCode }
-                                    }
-                                }
-                            }
-                            sort: {
-                                originallyRegisteredOn: ASC
-                            }
-                    ) {
-                        totalCount
-                            edges {
-                                node {
-                                    id
-                                }
-                            }
-                    }
-                }
-            `
-        }]
     }
 };

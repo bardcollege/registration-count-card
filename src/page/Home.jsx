@@ -264,6 +264,7 @@ const HomePage = () => {
                                 <TableCell>ID</TableCell>
                                 <TableCell>PIDM</TableCell>
                                 <TableCell>Term Code</TableCell>
+                                <TableCell>Status</TableCell>
                             </TableRow>
                         </TableHead>
                         <TableBody>
@@ -276,6 +277,7 @@ const HomePage = () => {
                                     <TableCell>{record.id}</TableCell>
                                     <TableCell>{record.pidm}</TableCell>
                                     <TableCell>{record.termCode}</TableCell>
+                                    <TableCell>{record.status}</TableCell>
                                 </TableRow>
                             ))}
                         </TableBody>
