@@ -1,5 +1,6 @@
 import { spacing20 } from '@ellucian/react-design-system/core/styles/tokens';
 import {
+    CircularProgress,
     makeStyles,
     Pagination,
     Table,
@@ -82,6 +83,8 @@ const HomePage = () => {
     const [loading, setLoading] = useState(false);
     const [coreData, setCoreData] = useState(null);
     const [gqlData, setGqlData] = useState(null);
+    const [coreProgress, setCoreProgress] = useState({ loaded: 0, total: null });
+    const [gqlProgress, setGqlProgress] = useState({ loaded: 0, total: null });
 
     const [page, setPage] = useState(0);
     const [rowsPerPage, setRowsPerPage] = useState(10);
@@ -107,6 +110,7 @@ const HomePage = () => {
             const data = [];
             let offset = 0;
             let count;
+            setCoreProgress({ loaded: 0, total: null });
 
             do {
                 const params = new URLSearchParams({
@@ -135,6 +139,7 @@ const HomePage = () => {
                     throw new Error('Core data returned an empty page before all records were fetched.');
                 }
                 data.push(...page);
+                setCoreProgress({ loaded: data.length, total: count });
                 offset += limit;
             } while (offset < count);
 
@@ -154,6 +159,7 @@ const HomePage = () => {
             const data = [];
             let offset = 0;
             let count;
+            setGqlProgress({ loaded: 0, total: null });
 
             do {
                 const params = new URLSearchParams({
@@ -189,6 +195,7 @@ const HomePage = () => {
                     throw new Error('Registration data returned an empty page before all records were fetched.');
                 }
                 data.push(...registrations.edges.map((edge) => edge.node));
+                setGqlProgress({ loaded: data.length, total: count });
                 offset += limit;
             } while (offset < count);
 
@@ -227,7 +234,24 @@ const HomePage = () => {
 
     return (
         <div className={classes.card}>
-            {loading && <p role="status">Loading...</p>}
+            {loading && (
+                <div role="status">
+                    <p>Loading...</p>
+                    {[['Core database', coreProgress], ['Data Access', gqlProgress]].map(([label, { loaded, total }]) => (
+                        <div key={label} style={{ display: 'flex', alignItems: 'center', gap: spacing20, marginBottom: spacing20 }}>
+                            <CircularProgress
+                                aria-label={`${label} loading progress`}
+                                size={24}
+                                variant={total === null ? 'indeterminate' : 'determinate'}
+                                value={total ? Math.min(100, (loaded / total) * 100) : 0}
+                            />
+                            <Typography variant="body2">
+                                {label}{total === null ? '' : `: ${loaded} of ${total}`}
+                            </Typography>
+                        </div>
+                    ))}
+                </div>
+            )}
             {error && <p role="alert">{error}</p>}
             {missing && (
                 <>
