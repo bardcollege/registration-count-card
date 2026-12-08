@@ -236,7 +236,7 @@ const HomePage = () => {
         <div className={classes.card}>
             {loading && (
                 <div role="status">
-                    <p>Loading...</p>
+                    <p>Fetching registrations...</p>
                     {[['Core database', coreProgress], ['Data Access', gqlProgress]].map(([label, { loaded, total }]) => (
                         <div key={label} style={{ display: 'flex', alignItems: 'center', gap: spacing20, marginBottom: spacing20 }}>
                             <CircularProgress
@@ -253,6 +253,15 @@ const HomePage = () => {
                 </div>
             )}
             {error && <p role="alert">{error}</p>}
+            {
+                !loading && !error &&  (
+                    <div style={{ marginBottom: '1.5rem' }}>
+                        <Typography variant="h4">Registrations Fetched Successfully</Typography>
+                        <Typography variant="body2">Core database: {coreProgress.loaded}</Typography>
+                        <Typography variant="body2">Data Access: {gqlProgress.loaded}</Typography>
+                    </div>
+                )
+            }
             {missing && (
                 <>
                     <Typography variant="h4">Missing IDs</Typography>
