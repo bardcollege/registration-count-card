@@ -161,7 +161,7 @@ const HomePage = () => {
         if (!termCode) return;
 
         try {
-            const limit = 1000;
+            const limit = 10000;
             const data = [];
             let offset = 0;
             let count;
