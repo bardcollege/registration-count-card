@@ -38,6 +38,9 @@ const findIdsMissingFromGql = (coreData, gqlData) => {
     });
 };
 
+// Returns gqlData records whose IDs are missing from coreData
+const findIdsMissingFromCore = (coreData, gqlData) => findIdsMissingFromGql(gqlData, coreData);
+
 // GraphQL returns status as { detail8: { code } }; core returns a plain value
 const getStatusCode = (status) => {
     if (status !== null && typeof status === 'object') {
@@ -77,6 +80,9 @@ const HomePage = () => {
 
     const [missing, setMissing] = useState(null);
     const [incorrectStatus, setIncorrectStatus] = useState(null);
+    const [missingFromCore, setMissingFromCore] = useState(null);
+    const [corePage, setCorePage] = useState(0);
+    const [coreRowsPerPage, setCoreRowsPerPage] = useState(10);
     const [statusPage, setStatusPage] = useState(0);
     const [statusRowsPerPage, setStatusRowsPerPage] = useState(10);
     const [error, setError] = useState('');
@@ -227,6 +233,7 @@ const HomePage = () => {
             findIdsMissingFromGql(coreData, gqlData)/*.map((record) => ({ id: getId(record), missingFrom: 'GraphQL' }))*/
         );
         setIncorrectStatus(findStatusMismatches(coreData, gqlData));
+        setMissingFromCore(findIdsMissingFromCore(coreData, gqlData));
     }, [coreData, gqlData]);
 
     console.log('Loading state:', loading);
@@ -339,6 +346,40 @@ const HomePage = () => {
                         onRowsPerPageChange={(event) => {
                             setStatusRowsPerPage(event.target.value);
                             setStatusPage(0);
+                        }}
+                    />
+                </>
+            )}
+            {missingFromCore && (
+                <>
+                    <Typography variant="h4">In GraphQL, Missing From Core</Typography>
+                    <Table>
+                        <TableHead>
+                            <TableRow>
+                                <TableCell>ID</TableCell>
+                                <TableCell>Status</TableCell>
+                            </TableRow>
+                        </TableHead>
+                        <TableBody>
+                            {missingFromCore.length === 0 ? (
+                                <TableRow><TableCell colSpan="2">No GraphQL records are missing from core.</TableCell></TableRow>
+                            ) : missingFromCore.slice(corePage * coreRowsPerPage, corePage * coreRowsPerPage + coreRowsPerPage).map((record, index) => (
+                                <TableRow key={`${getId(record)}-${index}`}>
+                                    <TableCell>{getId(record)}</TableCell>
+                                    <TableCell>{getStatusCode(record.status)}</TableCell>
+                                </TableRow>
+                            ))}
+                        </TableBody>
+                    </Table>
+                    <Pagination
+                        component="div"
+                        count={missingFromCore.length}
+                        page={corePage}
+                        onPageChange={(event, nextPage) => setCorePage(nextPage)}
+                        rowsPerPage={coreRowsPerPage}
+                        onRowsPerPageChange={(event) => {
+                            setCoreRowsPerPage(event.target.value);
+                            setCorePage(0);
                         }}
                     />
                 </>
